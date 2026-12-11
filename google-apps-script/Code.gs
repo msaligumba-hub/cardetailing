@@ -3,7 +3,7 @@
  * Paste this into Extensions → Apps Script of the bookings Google Sheet.
  * 1) Change the two keys below.  2) Run setup() once.  3) Deploy as a Web app (Anyone).
  */
-const SUBMIT_TOKEN = 'karman-book';     // must match CONFIG.token at the top of index.html
+const SUBMIT_TOKEN = 'kd-a69f04c79872'; // must match CONFIG.token at the top of index.html
 const STAFF_KEY    = 'change-this-key'; // staff enter this in Studio → Google sync (keep it private)
 const TZ       = 'Asia/Kolkata';
 const SHEET    = 'Bookings';
