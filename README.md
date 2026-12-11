@@ -4,11 +4,20 @@ Book car wash, dry cleaning, ceramic coating, PPF and paint jobs. GST is worked 
 
 **Live app:** https://msaligumba-hub.github.io/cardetailing/
 
+## Pages
+| Link | Who it's for |
+|---|---|
+| `https://msaligumba-hub.github.io/cardetailing/` | **Customers** — send this link to book a slot |
+| `https://msaligumba-hub.github.io/cardetailing/admin.html` | **Studio staff** — locked with the access code |
+
 ## Files
 | File | What it is |
 |---|---|
-| `index.html` | The whole app (customer booking + Studio admin) |
-| `manifest.json`, `sw.js`, `icon-*.png` | Make it installable and work offline ("Add to Home Screen") |
+| `index.html` | Customer booking page (photo service cards, slots, WhatsApp confirmation) |
+| `admin.html` | Studio board: day schedule, statuses, walk-ins, prices & hours, Google sync, backups |
+| `core.js`, `style.css` | Shared logic (slots, GST, offline queue, Google sync) and design |
+| `img/` | Service photos, logo |
+| `manifest.json`, `sw.js`, icons | Installable + works offline |
 | `google-apps-script/Code.gs` | Paste into the bookings Google Sheet (Extensions → Apps Script) |
 
 > Do **not** commit the real `STAFF_KEY` here — this repo is public. Change it only inside Apps Script.
@@ -38,7 +47,7 @@ Book car wash, dry cleaning, ceramic coating, PPF and paint jobs. GST is worked 
    Deploy, then copy the Web app URL (ends in /exec).
 
 5. PUT THE URL IN THE APP
-   Open index.html in a text editor, find near the bottom:
+   Open core.js in a text editor, find near the top:
      const CONFIG={url:'',token:'karman-book'};
    Paste the URL between the first quotes and set token to your SUBMIT_TOKEN, e.g.
      const CONFIG={url:'https://script.google.com/macros/s/AKfy.../exec',token:'karman-book-2027'};

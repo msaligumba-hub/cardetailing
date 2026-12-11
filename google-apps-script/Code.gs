@@ -120,7 +120,9 @@ function doGet(e) {
         const k = d.date + ' ' + d.time;
         s[k] = (s[k] || 0) + 1;
       });
-      return out_({ ok: true, slots: s });
+      let settings = null;
+      try { settings = JSON.parse(PropertiesService.getScriptProperties().getProperty('SETTINGS') || 'null'); } catch (e) {}
+      return out_({ ok: true, slots: s, settings: settings });
     }
 
     if (a === 'status') {            // public: status of the booking IDs a customer already holds
@@ -156,6 +158,13 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
     const staff = body.key === STAFF_KEY;
+    if (body.action === 'settings') {      // studio prices & hours, shared with every customer phone
+      if (!staff) return out_({ ok: false, error: 'Wrong staff key' });
+      const s = body.settings || {}, keep = {};
+      ['open', 'close', 'len', 'bays', 'off', 'gst', 'wa', 'prices'].forEach(k => { if (s[k] !== undefined) keep[k] = s[k]; });
+      PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(keep));
+      return out_({ ok: true });
+    }
     if (!staff && body.token !== SUBMIT_TOKEN) return out_({ ok: false, error: 'Not allowed — check the app token' });
     const m = rows_(), saved = [], clash = [];
     (body.bookings || []).slice(0, 200).forEach(b => {
