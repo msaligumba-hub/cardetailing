@@ -31,7 +31,7 @@ Book car wash, dry cleaning, ceramic coating, PPF and paint jobs. GST is worked 
 2. ADD THE SCRIPT
    In the Sheet: Extensions > Apps Script. Delete what's there and paste all of Code.gs.
    At the top, change:
-     SUBMIT_TOKEN  - any word, e.g. 'karman-book-2027'
+     (SUBMIT_TOKEN is already set to match the app - leave it)
      STAFF_KEY     - a private password for studio devices only
    Click Save.
 
@@ -47,11 +47,9 @@ Book car wash, dry cleaning, ceramic coating, PPF and paint jobs. GST is worked 
    Deploy, then copy the Web app URL (ends in /exec).
 
 5. PUT THE URL IN THE APP
-   Open core.js in a text editor, find near the top:
-     const CONFIG={url:'',token:'karman-book'};
-   Paste the URL between the first quotes and set token to your SUBMIT_TOKEN, e.g.
-     const CONFIG={url:'https://script.google.com/macros/s/AKfy.../exec',token:'karman-book-2027'};
-   Save.
+   Send the /exec URL to whoever maintains this repo, or edit core.js yourself: near the top,
+     const CONFIG = { url: '', token: 'kd-a69f04c79872' };
+   paste the URL between the first quotes (keep the token - it already matches Code.gs).
 
 6. PUT THE APP ONLINE (needs https)
    Upload ALL files in this folder (index.html, manifest.json, sw.js, icon-192.png,
