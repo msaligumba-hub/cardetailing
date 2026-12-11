@@ -76,7 +76,7 @@ function write_(b, ex) {
   const c = cal_();
   const svcs = (b.svcs || []).map(s => s.n).join(' + ');
   const start = Utilities.parseDate(b.date + ' ' + b.time, TZ, 'yyyy-MM-dd HH:mm');
-  const end = new Date(start.getTime() + (Number(b.len) || 60) * 60000);
+  const end = new Date(start.getTime() + (end_(b) - t2m_(b.time)) * 60000);
   const tag = b.status === 'Cancelled' ? '[CANCELLED] ' : b.clash ? '[SLOT CLASH] ' : b.status === 'Completed' ? '[DONE] ' : '';
   const title = tag + b.id + ' · ' + b.car + ' · ' + svcs;
   const desc = [
@@ -105,24 +105,36 @@ function write_(b, ex) {
   return { row: r, data: b, status: b.status, event: ev.getId() };
 }
 
+/* ---- Bay capacity: a booking holds a bay from its start time until its end time ---- */
+const t2m_ = t => { const p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+const settings_ = () => { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('SETTINGS') || 'null'); } catch (e) { return null; } };
+const end_ = d => d.end ? t2m_(d.end) : t2m_(d.time) + (Number(d.len) || 60);
+/** Most cars in the bays at the same moment between S and E on that date (ignores cancelled bookings). */
+function peak_(m, date, S, E, skipId) {
+  const iv = [];
+  Object.keys(m).forEach(id => { const d = m[id].data; if (id === skipId || d.date !== date || m[id].status === 'Cancelled') return; iv.push([t2m_(d.time), end_(d)]); });
+  const pts = [S].concat(iv.map(x => x[0]).filter(p => p > S && p < E));
+  let best = 0; pts.forEach(p => { const c = iv.filter(x => x[0] <= p && x[1] > p).length; if (c > best) best = c; });
+  return best;
+}
+const bays_ = b => { const s = settings_(); return Number((s && s.bays) || b.bays || 1); };
+/** Busy times from today on, by date: [[bookingId, startMin, endMin], ...] — no customer details. */
+function busy_(m) {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), s = {};
+  Object.keys(m).forEach(id => { const d = m[id].data; if (m[id].status === 'Cancelled' || !d.date || d.date < today) return;
+    (s[d.date] = s[d.date] || []).push([id, t2m_(d.time), end_(d)]); });
+  return s;
+}
+const valid_ = b => b && /^KD-[A-Z0-9]{4,8}$/.test(b.id) && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && /^\d{2}:\d{2}$/.test(b.time);
+
 function doGet(e) {
   try {
     const p = e.parameter || {};
     const a = p.action || 'ping';
     if (a === 'ping') return out_({ ok: true });
 
-    if (a === 'slots') {             // public: only counts per slot, no customer details
-      const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-      const m = rows_(), s = {};
-      Object.keys(m).forEach(id => {
-        const d = m[id].data;
-        if (m[id].status === 'Cancelled' || !d.date || d.date < today) return;
-        const k = d.date + ' ' + d.time;
-        s[k] = (s[k] || 0) + 1;
-      });
-      let settings = null;
-      try { settings = JSON.parse(PropertiesService.getScriptProperties().getProperty('SETTINGS') || 'null'); } catch (e) {}
-      return out_({ ok: true, slots: s, settings: settings });
+    if (a === 'slots') {             // public: busy times only, no customer details
+      return out_({ ok: true, slots: busy_(rows_()), settings: settings_() });
     }
 
     if (a === 'status') {            // public: status of the booking IDs a customer already holds
@@ -165,10 +177,22 @@ function doPost(e) {
       PropertiesService.getScriptProperties().setProperty('SETTINGS', JSON.stringify(keep));
       return out_({ ok: true });
     }
+    if (body.action === 'book') {          // customer booking: confirmed only if a bay is free for the whole time
+      if (!staff && body.token !== SUBMIT_TOKEN) return out_({ ok: false, error: 'Not allowed — check the app token' });
+      const b = body.booking;
+      if (!valid_(b)) return out_({ ok: false, error: 'Bad booking' });
+      const m = rows_();
+      if (m[b.id]) return out_({ ok: true, saved: [b.id] });                    // already saved (a retry)
+      const S = t2m_(b.time), E = end_(b);
+      if (peak_(m, b.date, S, E) >= bays_(b)) return out_({ ok: true, full: true, slots: busy_(m) });
+      b.status = 'Confirmed'; delete b.clash;
+      m[b.id] = write_(b, null);
+      return out_({ ok: true, saved: [b.id], slots: busy_(m) });
+    }
     if (!staff && body.token !== SUBMIT_TOKEN) return out_({ ok: false, error: 'Not allowed — check the app token' });
     const m = rows_(), saved = [], clash = [];
     (body.bookings || []).slice(0, 200).forEach(b => {
-      if (!b || !/^KD-[A-Z0-9]{4,8}$/.test(b.id) || !/^\d{4}-\d{2}-\d{2}$/.test(b.date) || !/^\d{2}:\d{2}$/.test(b.time)) return;
+      if (!valid_(b)) return;
       const ex = m[b.id];
       if (ex) {
         if (staff) {
@@ -179,12 +203,8 @@ function doPost(e) {
         saved.push(b.id);
         return;
       }
-      // New booking: check the slot is not over capacity (two devices booking offline at once)
-      const used = Object.keys(m).filter(id => {
-        const d = m[id].data;
-        return d.date === b.date && d.time === b.time && m[id].status !== 'Cancelled';
-      }).length;
-      if (b.status !== 'Cancelled' && used >= (Number(b.bays) || 1)) { b.clash = 1; clash.push(b.id); }
+      // New booking sent later (studio walk-in made offline): keep it, but flag it if the bays were already full
+      if (b.status !== 'Cancelled' && peak_(m, b.date, t2m_(b.time), end_(b)) >= bays_(b)) { b.clash = 1; clash.push(b.id); }
       if (!staff) b.status = b.status === 'Cancelled' ? 'Cancelled' : 'Confirmed';
       m[b.id] = write_(b, null);
       saved.push(b.id);
